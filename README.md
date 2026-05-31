@@ -28,7 +28,7 @@ A Python-based monitoring pipeline that collects server metrics every hour and s
 | Language | File |
 |----------|------|
 | 🇬🇧 English | [GUIDE_EN.md](./GUIDE_EN.md) |
-| 🇺🇦 Ukrainian / Українська | [GUIDE_UK.md](./GUIDE_UK.md) |
+| 🇺🇦 Ukrainian / Українська | [GUIDE_UA.md](./GUIDE_UA.md) |
 
 Each guide includes:
 - Complete step-by-step setup from zero
@@ -77,3 +77,4 @@ crontab -e
 
 *Part of the Glory-2-Ukraine infrastructure toolkit.*  
 *Частина інфраструктурного інструментарію Glory-2-Ukraine.*
+
