@@ -142,17 +142,60 @@ cat > .gitignore << 'EOF'
 __pycache__/
 *.pyc
 .DS_Store
+venv/
 EOF
 ```
 
 > ⚠️ **Critical:** The `.env` file will contain your Telegram token. Never commit it to Git. Add `.gitignore` first — always.
 
+### Create the Virtual Environment
+
+A virtual environment keeps this project's Python packages completely isolated from the rest of the system. This prevents version conflicts, makes the project reproducible, and means you never need `sudo` to install packages.
+
+```bash
+# Make sure python3-venv is available
+sudo apt install -y python3-venv
+
+# Create the virtual environment inside the project folder
+cd /opt/server-report
+python3 -m venv venv
+```
+
+This creates a `venv/` folder containing its own Python interpreter and pip. You **activate** it whenever you want to work on this project:
+
+```bash
+# Activate (your prompt will change to show "(venv)")
+source venv/bin/activate
+
+# Deactivate when you are done working
+deactivate
+```
+
+> 💡 **Rule of thumb:** Any time you `cd` into this project to run or edit it, activate the venv first. The cron job handles this automatically — see Step 8.
+
 ---
 
 ## Step 3 — Install Dependencies
 
+Make sure the virtual environment is active before installing (your prompt should show `(venv)`):
+
 ```bash
-pip3 install psutil requests python-dotenv
+source /opt/server-report/venv/bin/activate
+pip install psutil requests python-dotenv
+```
+
+Notice we use `pip` (not `pip3`) inside the venv — the venv's pip always points to the correct Python automatically.
+
+**Save the dependency list** so anyone can recreate the environment exactly:
+```bash
+pip freeze > requirements.txt
+```
+
+To install from `requirements.txt` on a new machine:
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
 ```
 
 **What each package does:**
@@ -165,7 +208,7 @@ pip3 install psutil requests python-dotenv
 
 ### Verify installation:
 ```bash
-python3 -c "import psutil, requests, dotenv; print('All packages OK')"
+python -c "import psutil, requests, dotenv; print('All packages OK')"
 ```
 
 ---
@@ -597,7 +640,8 @@ if __name__ == "__main__":
 
 ```bash
 cd /opt/server-report
-python3 main.py
+source venv/bin/activate
+python main.py
 ```
 
 You should see log output and receive a Telegram message.
@@ -609,6 +653,8 @@ You should see log output and receive a Telegram message.
 
 ## Step 8 — Schedule with Cron
 
+Cron runs in a minimal shell environment where `source venv/bin/activate` does not work. The solution is to call the venv's Python **directly by its full path** — this has exactly the same effect as activating the venv, with no activation step needed.
+
 ```bash
 # Open the crontab editor
 crontab -e
@@ -616,8 +662,10 @@ crontab -e
 
 Add this line at the bottom:
 ```
-0 * * * * cd /opt/server-report && python3 main.py >> /var/log/server-report.log 2>&1
+0 * * * * cd /opt/server-report && venv/bin/python main.py >> /var/log/server-report.log 2>&1
 ```
+
+`venv/bin/python` is the venv's own interpreter — it already knows about all installed packages. You never need to activate for automated jobs.
 
 This runs the script at minute `0` of every hour (e.g. 09:00, 10:00, 11:00...).
 
@@ -795,22 +843,17 @@ sudo chown $USER:$USER /var/log/server-report.log
 
 ### ❌ Cron runs but no Telegram message
 
-**Cause:** Cron runs in a minimal environment and may not find Python or the `.env` file.
+**Cause:** Cron runs in a minimal environment — `source venv/bin/activate` does not work inside cron, and `python3` may resolve to the system Python which has no packages installed.
 
-**Fix:**
+**Fix:** Always use the venv's full Python path in crontab:
 ```bash
-# Use the full path to python3 in your crontab
-which python3   # copy this output
-
-# Updated crontab entry (adjust path):
-0 * * * * cd /opt/server-report && /usr/bin/python3 main.py >> /home/YOUR_USER/server-report.log 2>&1
+# Correct crontab entry
+0 * * * * cd /opt/server-report && venv/bin/python main.py >> /home/YOUR_USER/server-report.log 2>&1
 ```
 
-Also check if cron is actually running:
+Confirm the venv Python path exists:
 ```bash
-systemctl status cron
-sudo systemctl enable cron
-sudo systemctl start cron
+ls -la /opt/server-report/venv/bin/python
 ```
 
 ---
@@ -863,3 +906,4 @@ Once the basic report is working, consider adding:
 
 *Part of the Glory-2-Ukraine infrastructure toolkit.*  
 *Repository: https://github.com/Glory-2-Ukraine*
+
