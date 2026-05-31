@@ -142,17 +142,60 @@ cat > .gitignore << 'EOF'
 __pycache__/
 *.pyc
 .DS_Store
+venv/
 EOF
 ```
 
 > ⚠️ **Критично:** Файл `.env` міститиме ваш токен Telegram. Ніколи не комітьте його до Git. Додайте `.gitignore` спочатку — завжди.
 
+### Створення віртуального середовища
+
+Віртуальне середовище тримає пакети Python цього проєкту повністю ізольованими від решти системи. Це запобігає конфліктам версій, робить проєкт відтворюваним і означає, що вам ніколи не потрібен `sudo` для встановлення пакетів.
+
+```bash
+# Переконайтеся, що python3-venv доступний
+sudo apt install -y python3-venv
+
+# Створіть віртуальне середовище всередині папки проєкту
+cd /opt/server-report
+python3 -m venv venv
+```
+
+Це створює папку `venv/` з власним інтерпретатором Python та pip. Ви **активуєте** його щоразу, коли хочете працювати над цим проєктом:
+
+```bash
+# Активація (ваш рядок запрошення зміниться на "(venv)")
+source venv/bin/activate
+
+# Деактивація, коли закінчили роботу
+deactivate
+```
+
+> 💡 **Правило:** Щоразу, коли ви переходите до цього проєкту для запуску або редагування, спочатку активуйте venv. Завдання cron робить це автоматично — дивіться Крок 8.
+
 ---
 
 ## Крок 3 — Встановлення залежностей
 
+Переконайтеся, що віртуальне середовище активоване перед встановленням (рядок запрошення має показувати `(venv)`):
+
 ```bash
-pip3 install psutil requests python-dotenv
+source /opt/server-report/venv/bin/activate
+pip install psutil requests python-dotenv
+```
+
+Зверніть увагу: всередині venv ми використовуємо `pip` (не `pip3`) — pip у venv завжди вказує на правильний Python автоматично.
+
+**Збережіть список залежностей**, щоб будь-хто міг точно відтворити середовище:
+```bash
+pip freeze > requirements.txt
+```
+
+Для встановлення з `requirements.txt` на новій машині:
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
 ```
 
 **Призначення кожного пакету:**
@@ -165,7 +208,7 @@ pip3 install psutil requests python-dotenv
 
 ### Перевірка встановлення:
 ```bash
-python3 -c "import psutil, requests, dotenv; print('Всі пакети OK')"
+python -c "import psutil, requests, dotenv; print('Всі пакети OK')"
 ```
 
 ---
@@ -578,7 +621,8 @@ if __name__ == "__main__":
 
 ```bash
 cd /opt/server-report
-python3 main.py
+source venv/bin/activate
+python main.py
 ```
 
 Ви маєте побачити вивід логів і отримати повідомлення в Telegram.
@@ -590,6 +634,8 @@ python3 main.py
 
 ## Крок 8 — Планування через Cron
 
+Cron працює у мінімальному середовищі оболонки, де `source venv/bin/activate` не працює. Рішення — викликати Python venv **безпосередньо за його повним шляхом** — це має точно такий самий ефект, як активація venv, без жодного кроку активації.
+
 ```bash
 # Відкрийте редактор crontab
 crontab -e
@@ -597,8 +643,10 @@ crontab -e
 
 Додайте цей рядок внизу:
 ```
-0 * * * * cd /opt/server-report && python3 main.py >> /var/log/server-report.log 2>&1
+0 * * * * cd /opt/server-report && venv/bin/python main.py >> /var/log/server-report.log 2>&1
 ```
+
+`venv/bin/python` — це власний інтерпретатор venv — він вже знає про всі встановлені пакети. Для автоматизованих завдань активація не потрібна.
 
 Це запускає скрипт на `0` хвилині кожної години (наприклад, 09:00, 10:00, 11:00...).
 
@@ -776,22 +824,17 @@ sudo chown $USER:$USER /var/log/server-report.log
 
 ### ❌ Cron запускається, але повідомлення в Telegram не надходить
 
-**Причина:** Cron працює у мінімальному середовищі і може не знайти Python або файл `.env`.
+**Причина:** Cron працює у мінімальному середовищі — `source venv/bin/activate` не працює всередині cron, а `python3` може вказувати на системний Python, у якого не встановлено жодних пакетів.
 
-**Виправлення:**
+**Виправлення:** Завжди використовуйте повний шлях до Python venv у crontab:
 ```bash
-# Використовуйте повний шлях до python3 у crontab
-which python3   # скопіюйте цей вивід
-
-# Оновлений запис у crontab (відкоригуйте шлях):
-0 * * * * cd /opt/server-report && /usr/bin/python3 main.py >> /home/ВАШ_КОРИСТУВАЧ/server-report.log 2>&1
+# Правильний запис у crontab
+0 * * * * cd /opt/server-report && venv/bin/python main.py >> /home/ВАШ_КОРИСТУВАЧ/server-report.log 2>&1
 ```
 
-Також перевірте, чи cron справді запущено:
+Переконайтеся, що Python venv існує:
 ```bash
-systemctl status cron
-sudo systemctl enable cron
-sudo systemctl start cron
+ls -la /opt/server-report/venv/bin/python
 ```
 
 ---
@@ -844,3 +887,4 @@ sudo systemctl start cron
 
 *Частина інфраструктурного інструментарію Glory-2-Ukraine.*  
 *Репозиторій: https://github.com/Glory-2-Ukraine*
+
